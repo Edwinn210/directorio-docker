@@ -69,9 +69,19 @@ curl http://localhost:3000/personas/3001234568
 
 ## Integración continua
 
-GitHub Actions construye la imagen de la aplicación y valida
-la configuración de Docker Compose en cada push y pull request
-dirigido a la rama main.
+El proyecto se integra con tres herramientas de integración continua:
+
+- **Jenkins** (local): pipeline declarativo (`Jenkinsfile`) con etapas
+  Checkout, Build, Test y `post`; construye las imágenes de los dos
+  servicios y verifica la comunicación entre ellos.
+- **GitHub Actions**: construye las dos imágenes, ejecuta las pruebas y
+  publica las imágenes en GitHub Container Registry (GHCR) en cada
+  push y pull request.
+- **CircleCI**: ejecuta el mismo flujo (construcción, pruebas y
+  publicación en GHCR).
+
+Las imágenes se etiquetan por número de build mediante la variable
+`IMAGE_TAG`.
 
 ## Seguridad
 

@@ -1,6 +1,11 @@
 pipeline {
     agent any
 
+    environment {
+        // Etiqueta por build: cada ejecución genera imágenes propias
+        IMAGE_TAG = "${BUILD_NUMBER}"
+    }
+
     stages {
         stage('Checkout') {
             steps {
@@ -33,11 +38,8 @@ EOF
                     }
                 }
 
-                // Construye la imagen del servicio "app" (Node.js)
+                // Construye las imagenes de los DOS servicios (app y mysql)
                 sh 'docker compose build'
-
-                // Descarga la imagen del segundo servicio "mysql" (MySQL 8.4)
-                sh 'docker compose pull mysql'
             }
         }
 
@@ -46,10 +48,6 @@ EOF
                 sh '''
                     # Levanta los dos contenedores y espera a que estén listos
                     docker compose up -d --wait
-
-                    # Aplica el esquema (tabla personas) porque el bind-mount
-                    # no es visible para el daemon de Docker en Jenkins-en-contenedor
-                    docker compose exec -T mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" directorio' < database/init/01-schema.sql
 
                     # Verifica el endpoint de salud (desde el propio contenedor app)
                     docker compose exec -T app node -e 'fetch("http://localhost:3000/health").then(r => { console.log("health:", r.status); if (r.status !== 200) process.exit(1) })'

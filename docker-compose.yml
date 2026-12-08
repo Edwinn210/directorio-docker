@@ -4,6 +4,7 @@ services:
     build:
       context: ./app
       dockerfile: Dockerfile
+    image: directorio-app:${IMAGE_TAG:-latest}
     container_name: directorio-app
     ports:
       - "3000:3000"
@@ -21,7 +22,10 @@ services:
     restart: unless-stopped
 
   mysql:
-    image: mysql:8.4
+    build:
+      context: ./database
+      dockerfile: Dockerfile
+    image: directorio-mysql:${IMAGE_TAG:-latest}
     container_name: directorio-mysql
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
@@ -32,7 +36,6 @@ services:
       - "3307:3306"
     volumes:
       - mysql_data:/var/lib/mysql
-      - ./database/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$${MYSQL_ROOT_PASSWORD}\" --silent"]
       interval: 10s

@@ -1,15 +1,16 @@
-
 name: Docker Build CI
 
-on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
+on: [push, pull_request]
+
+env:
+  IMAGE_TAG: ${{ github.run_number }}
 
 jobs:
-  build-and-test:
+  build-test-push:
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
 
     steps:
       - name: Descargar repositorio
@@ -18,14 +19,11 @@ jobs:
       - name: Preparar variables de entorno
         run: cp .env.example .env
 
-      - name: Validar configuración de Docker Compose
+      - name: Validar configuracion de Docker Compose
         run: docker compose config --quiet
 
-      - name: Descargar imagen oficial de MySQL
-        run: docker compose pull mysql
-
-      - name: Construir imagen de la aplicación
-        run: docker compose build app
+      - name: Construir las imagenes de los dos servicios
+        run: docker compose build
 
       - name: Levantar los dos contenedores
         run: docker compose up -d --wait
@@ -52,3 +50,21 @@ jobs:
       - name: Detener los servicios
         if: always()
         run: docker compose down -v
+
+      - name: Iniciar sesion en GHCR
+        if: github.event_name == 'push'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publicar las imagenes en GHCR
+        if: github.event_name == 'push'
+        run: |
+          OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          REPO=$(echo "${{ github.event.repository.name }}" | tr '[:upper:]' '[:lower:]')
+          docker tag directorio-app:${IMAGE_TAG} ghcr.io/${OWNER}/${REPO}/app:${IMAGE_TAG}
+          docker tag directorio-mysql:${IMAGE_TAG} ghcr.io/${OWNER}/${REPO}/mysql:${IMAGE_TAG}
+          docker push ghcr.io/${OWNER}/${REPO}/app:${IMAGE_TAG}
+          docker push ghcr.io/${OWNER}/${REPO}/mysql:${IMAGE_TAG}

@@ -1,0 +1,71 @@
+version: 2.1
+
+jobs:
+  build-test-push:
+    machine:
+      image: ubuntu-2204:current
+    steps:
+      - checkout
+
+      - run:
+          name: Definir etiqueta por build
+          command: echo 'export IMAGE_TAG=${CIRCLE_BUILD_NUM}' >> "$BASH_ENV"
+
+      - run:
+          name: Verificar herramientas
+          command: docker --version && docker compose version
+
+      - run:
+          name: Preparar variables de entorno
+          command: cp .env.example .env
+
+      - run:
+          name: Validar configuracion de Docker Compose
+          command: docker compose config --quiet
+
+      - run:
+          name: Construir las imagenes de los dos servicios
+          command: docker compose build
+
+      - run:
+          name: Levantar los dos contenedores
+          command: docker compose up -d --wait
+
+      - run:
+          name: Probar el endpoint de salud
+          command: curl --fail http://localhost:3000/health
+
+      - run:
+          name: Registrar una persona en MySQL
+          command: |
+            curl --fail --silent --show-error \
+              -X POST http://localhost:3000/personas \
+              -H "Content-Type: application/json" \
+              -d '{"nombre":"Prueba CI CircleCI","ciudad":"Bucaramanga","telefono":"3000000098"}'
+
+      - run:
+          name: Consultar la persona registrada
+          command: |
+            curl --fail --silent --show-error \
+              http://localhost:3000/personas/3000000098
+
+      - run:
+          name: Detener los servicios
+          when: always
+          command: docker compose down -v
+
+      - run:
+          name: Publicar las imagenes en GHCR
+          command: |
+            echo "$GHCR_PAT" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+            OWNER=$(echo "$CIRCLE_PROJECT_USERNAME" | tr '[:upper:]' '[:lower:]')
+            REPO=$(echo "$CIRCLE_PROJECT_REPONAME" | tr '[:upper:]' '[:lower:]')
+            docker tag directorio-app:${IMAGE_TAG} ghcr.io/${OWNER}/${REPO}/app:${IMAGE_TAG}
+            docker tag directorio-mysql:${IMAGE_TAG} ghcr.io/${OWNER}/${REPO}/mysql:${IMAGE_TAG}
+            docker push ghcr.io/${OWNER}/${REPO}/app:${IMAGE_TAG}
+            docker push ghcr.io/${OWNER}/${REPO}/mysql:${IMAGE_TAG}
+
+workflows:
+  integracion-continua:
+    jobs:
+      - build-test-push
